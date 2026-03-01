@@ -1,0 +1,1398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CRYO DIVE — Ice Cave Survival</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background:#000510;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    height:100vh;
+    overflow:hidden;
+    font-family:'Share Tech Mono',monospace;
+    color:#a0d8ef;
+  }
+  #gameWrapper {
+    position:relative;
+    width:800px;
+    height:560px;
+    flex-shrink:0;
+  }
+  #gameCanvas {
+    display:block;
+    border:1px solid rgba(100,180,255,0.15);
+    box-shadow:0 0 60px rgba(0,100,200,0.15);
+    cursor:crosshair;
+  }
+
+  /* HUD */
+  #hud {
+    position:absolute;
+    top:0;left:0;right:0;bottom:0;
+    pointer-events:none;
+    z-index:10;
+  }
+  #hudTop {
+    position:absolute;
+    top:0;left:0;right:0;
+    display:flex;
+    gap:6px;
+    padding:8px;
+    align-items:flex-start;
+  }
+  .hpanel {
+    background:rgba(0,8,25,0.82);
+    border:1px solid rgba(100,180,255,0.2);
+    padding:6px 10px;
+    min-width:110px;
+    backdrop-filter:blur(6px);
+  }
+  .hlabel {
+    font-size:8px;
+    letter-spacing:3px;
+    color:rgba(100,180,255,0.45);
+    text-transform:uppercase;
+    margin-bottom:4px;
+  }
+  .hval {
+    font-family:'Orbitron',monospace;
+    font-size:13px;
+    font-weight:700;
+    color:#a0d8ef;
+    margin-bottom:4px;
+  }
+  .bar-track {
+    width:100%;
+    height:3px;
+    background:rgba(255,255,255,0.08);
+    position:relative;
+    overflow:visible;
+  }
+  .bar-fill {
+    height:100%;
+    position:relative;
+    transition:width 0.25s ease;
+  }
+  .bar-fill::after {
+    content:'';
+    position:absolute;
+    right:-1px;top:-1px;bottom:-1px;
+    width:3px;
+    background:rgba(255,255,255,0.7);
+    box-shadow:0 0 5px #fff;
+  }
+  #heatFill  { background:linear-gradient(90deg,#ff3333,#ff8800,#00ccff); background-size:300% 100%; }
+  #o2Fill    { background:linear-gradient(90deg,#ff3333,#00ff99,#00aaff); background-size:300% 100%; }
+
+  /* Right side mini stats */
+  #hudRight {
+    position:absolute;
+    top:8px;right:8px;
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+    align-items:flex-end;
+  }
+  #hudBottom {
+    position:absolute;
+    bottom:8px;left:8px;right:8px;
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-end;
+  }
+  .legend {
+    background:rgba(0,8,25,0.82);
+    border:1px solid rgba(100,180,255,0.2);
+    padding:6px 10px;
+    font-size:9px;
+    line-height:1.9;
+    color:rgba(160,216,239,0.55);
+    letter-spacing:1px;
+  }
+  .legend span { color:#a0d8ef; }
+  .legend .warm { color:#ff8800; }
+  .legend .puff { color:#ff55aa; }
+  .legend .deep { color:#aa44ff; }
+
+  /* Frost overlay */
+  #frostOverlay {
+    position:absolute;
+    top:0;left:0;right:0;bottom:0;
+    pointer-events:none;
+    z-index:5;
+    opacity:0;
+    background:radial-gradient(ellipse at center,transparent 35%,rgba(180,220,255,0.12) 65%,rgba(200,230,255,0.6) 100%);
+  }
+
+  /* Screen flash for oxygen drain */
+  #flashOverlay {
+    position:absolute;
+    top:0;left:0;right:0;bottom:0;
+    pointer-events:none;
+    z-index:6;
+    opacity:0;
+    background:rgba(255,80,180,0.25);
+    transition:opacity 0.1s;
+  }
+
+  /* Ice break flash */
+  #iceFlash {
+    position:absolute;
+    top:0;left:0;right:0;bottom:0;
+    pointer-events:none;
+    z-index:6;
+    opacity:0;
+    background:rgba(100,200,255,0.15);
+  }
+
+  /* Overlays */
+  #overlay, #gameOver {
+    position:absolute;
+    top:0;left:0;right:0;bottom:0;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    background:rgba(0,4,16,0.96);
+    z-index:20;
+    text-align:center;
+  }
+  #gameOver { display:none; }
+
+  #overlay h1, #gameOver h2 {
+    font-family:'Orbitron',monospace;
+    font-weight:900;
+    letter-spacing:8px;
+    color:#a0d8ef;
+    text-shadow:0 0 30px rgba(0,150,255,0.8),0 0 70px rgba(0,80,200,0.3);
+    margin-bottom:6px;
+  }
+  #overlay h1 { font-size:44px; }
+  #gameOver h2 { font-size:28px; letter-spacing:6px; color:#4488ff; }
+
+  .subtitle {
+    font-size:10px;
+    letter-spacing:5px;
+    color:rgba(100,180,255,0.4);
+    margin-bottom:36px;
+  }
+  .instructions {
+    font-size:11px;
+    line-height:2.3;
+    color:rgba(160,216,239,0.65);
+    margin-bottom:36px;
+    max-width:420px;
+  }
+  .instructions .hl { color:#a0d8ef; font-weight:bold; }
+  .instructions .warm { color:#ff8800; }
+  .instructions .puff { color:#ff55aa; }
+  .instructions .deep { color:#aa44ff; }
+
+  .btn {
+    font-family:'Orbitron',monospace;
+    font-size:12px;
+    letter-spacing:4px;
+    color:#000;
+    background:#a0d8ef;
+    border:none;
+    padding:13px 34px;
+    cursor:pointer;
+    text-transform:uppercase;
+    transition:all 0.2s;
+  }
+  .btn:hover { background:#fff; box-shadow:0 0 20px rgba(160,216,239,0.5); transform:scale(1.03); }
+
+  #finalStats {
+    font-size:12px;
+    color:rgba(160,216,239,0.6);
+    line-height:2.2;
+    margin-bottom:28px;
+  }
+  #finalStats strong { color:#a0d8ef; }
+
+  /* Notification toasts */
+  #toastContainer {
+    position:absolute;
+    top:80px;
+    left:50%;
+    transform:translateX(-50%);
+    z-index:15;
+    pointer-events:none;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:6px;
+  }
+  .toast {
+    font-family:'Orbitron',monospace;
+    font-size:11px;
+    letter-spacing:2px;
+    padding:6px 16px;
+    background:rgba(0,8,25,0.9);
+    border:1px solid rgba(100,180,255,0.3);
+    color:#a0d8ef;
+    animation:toastAnim 2s forwards;
+    white-space:nowrap;
+  }
+  @keyframes toastAnim {
+    0%   { opacity:0; transform:translateY(-8px); }
+    15%  { opacity:1; transform:translateY(0); }
+    70%  { opacity:1; }
+    100% { opacity:0; transform:translateY(-6px); }
+  }
+
+  /* ── Controls Tab ── */
+  #controlsTab {
+    position:absolute;
+    top:50%;
+    right:-1px;
+    transform:translateY(-50%);
+    z-index:25;
+    display:flex;
+    align-items:center;
+  }
+  #tabTrigger {
+    writing-mode:vertical-rl;
+    text-orientation:mixed;
+    transform:rotate(180deg);
+    font-family:'Orbitron',monospace;
+    font-size:9px;
+    letter-spacing:3px;
+    color:rgba(160,216,239,0.7);
+    background:rgba(0,8,25,0.9);
+    border:1px solid rgba(100,180,255,0.25);
+    border-right:none;
+    padding:14px 7px;
+    cursor:pointer;
+    transition:all 0.2s;
+    user-select:none;
+  }
+  #tabTrigger:hover { color:#fff; border-color:rgba(100,180,255,0.5); background:rgba(0,15,40,0.95); }
+  #tabPanel {
+    width:200px;
+    background:rgba(0,8,25,0.97);
+    border:1px solid rgba(100,180,255,0.25);
+    border-right:none;
+    padding:16px 14px;
+    transform:translateX(100%);
+    transition:transform 0.28s cubic-bezier(0.4,0,0.2,1);
+    pointer-events:all;
+  }
+  #tabPanel.open { transform:translateX(0); }
+  .tab-title {
+    font-family:'Orbitron',monospace;
+    font-size:10px;
+    letter-spacing:3px;
+    color:rgba(100,180,255,0.5);
+    text-transform:uppercase;
+    margin-bottom:14px;
+    padding-bottom:8px;
+    border-bottom:1px solid rgba(100,180,255,0.12);
+  }
+  .ctrl-btn {
+    font-family:'Orbitron',monospace;
+    font-size:10px;
+    letter-spacing:2px;
+    width:100%;
+    padding:9px 0;
+    margin-bottom:7px;
+    border:1px solid rgba(100,180,255,0.25);
+    background:rgba(0,20,55,0.6);
+    color:#a0d8ef;
+    cursor:pointer;
+    text-transform:uppercase;
+    transition:all 0.18s;
+    text-align:center;
+  }
+  .ctrl-btn:hover { background:rgba(0,40,100,0.8); border-color:rgba(100,180,255,0.55); color:#fff; }
+  .ctrl-btn.danger { border-color:rgba(255,80,80,0.3); color:rgba(255,130,130,0.8); }
+  .ctrl-btn.danger:hover { background:rgba(80,0,0,0.6); border-color:rgba(255,80,80,0.6); color:#ff8888; }
+  .ctrl-btn.active-state { background:rgba(0,60,30,0.7); border-color:rgba(0,200,100,0.4); color:#66ffaa; }
+
+  /* Score table inside panel */
+  .score-table {
+    margin-top:12px;
+    border-top:1px solid rgba(100,180,255,0.1);
+    padding-top:10px;
+  }
+  .score-table .st-title {
+    font-size:8px;
+    letter-spacing:2px;
+    color:rgba(100,180,255,0.4);
+    text-transform:uppercase;
+    margin-bottom:8px;
+  }
+  .st-row {
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin-bottom:5px;
+    font-size:9px;
+    letter-spacing:1px;
+    color:rgba(160,216,239,0.6);
+  }
+  .st-row .fish-dot { width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:5px; vertical-align:middle; }
+  .st-row .pts { font-family:'Orbitron',monospace; font-size:10px; font-weight:700; }
+
+  /* Pause overlay */
+  #pauseOverlay {
+    position:absolute;
+    top:0;left:0;right:0;bottom:0;
+    background:rgba(0,4,18,0.85);
+    z-index:18;
+    display:none;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    backdrop-filter:blur(3px);
+  }
+  #pauseOverlay.visible { display:flex; }
+  #pauseOverlay h3 {
+    font-family:'Orbitron',monospace;
+    font-size:28px;
+    letter-spacing:8px;
+    color:#a0d8ef;
+    text-shadow:0 0 20px rgba(0,150,255,0.6);
+    margin-bottom:8px;
+  }
+  #pauseOverlay p {
+    font-size:10px;
+    letter-spacing:3px;
+    color:rgba(100,180,255,0.45);
+    margin-bottom:28px;
+  }
+  .pause-btn-row { display:flex; gap:10px; }
+</style>
+</head>
+<body>
+<div id="gameWrapper">
+  <canvas id="gameCanvas" width="800" height="560"></canvas>
+  <div id="frostOverlay"></div>
+  <div id="flashOverlay"></div>
+  <div id="iceFlash"></div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div id="hudTop">
+      <!-- Heat -->
+      <div class="hpanel">
+        <div class="hlabel">Body Heat</div>
+        <div class="hval" id="heatVal">100%</div>
+        <div class="bar-track"><div class="bar-fill" id="heatFill" style="width:100%"></div></div>
+      </div>
+      <!-- Oxygen -->
+      <div class="hpanel">
+        <div class="hlabel">Oxygen</div>
+        <div class="hval" id="o2Val">100%</div>
+        <div class="bar-track"><div class="bar-fill" id="o2Fill" style="width:100%"></div></div>
+      </div>
+      <!-- Depth -->
+      <div class="hpanel">
+        <div class="hlabel">Depth</div>
+        <div class="hval" id="depthVal">0m</div>
+      </div>
+      <!-- Score (static, points only) -->
+      <div class="hpanel">
+        <div class="hlabel">Score</div>
+        <div class="hval" id="scoreVal">0</div>
+      </div>
+      <!-- Fish count -->
+      <div class="hpanel">
+        <div class="hlabel">Catches</div>
+        <div class="hval" id="fishVal">0</div>
+      </div>
+    </div>
+
+    <!-- Bottom legend -->
+    <!--<div id="hudBottom">
+      <div class="legend">
+        <span class="warm">◆ Orange Fish</span> — +15% Heat &amp; +10% O₂ — <span class="warm">250pts</span><br>
+        <span class="deep">◆ Purple Fish</span> — +30% O₂ (deep) — <span class="deep">500pts</span><br>
+        <span class="puff">◆ Puffer Fish</span> — ⚠ -25% O₂ (avoid!)<br>
+        <span>◆ Blue Fish</span> — +5% O₂ — <span>100pts</span><br>
+        <span>⛏ Break Ice</span> — +5% Heat · Depth ×bonus every 20m
+      </div>
+      <div class="legend" style="text-align:right">
+        <span>WASD</span> / Arrows — Move<br>
+        <span>Left Click</span> — Dig ice<br>
+        <span>Dive Deep</span> for more points
+      </div>
+    </div> -->
+  </div>
+
+  <!-- Controls Tab (slides in from right) -->
+  <div id="controlsTab">
+    <div id="tabPanel">
+      <div class="tab-title">⚙ Controls</div>
+      <button class="ctrl-btn active-state" id="pauseBtn" onclick="togglePause()">⏸ Pause Game</button>
+      <button class="ctrl-btn danger" onclick="confirmRestart()">↺ Restart</button>
+      <button class="ctrl-btn danger" onclick="quitToMenu()">✕ Quit to Menu</button>
+      <div class="score-table">
+        <div class="st-title">Fish Score Guide</div>
+        <div class="st-row">
+          <span><span class="fish-dot" style="background:#1e88c8"></span>Blue Fish</span>
+          <span class="pts" style="color:#5bc8ff">100 pts</span>
+        </div>
+        <div class="st-row">
+          <span><span class="fish-dot" style="background:#ff8800"></span>Orange Fish</span>
+          <span class="pts" style="color:#ffaa44">250 pts</span>
+        </div>
+        <div class="st-row">
+          <span><span class="fish-dot" style="background:#9933ff"></span>Purple Fish</span>
+          <span class="pts" style="color:#cc88ff">500 pts</span>
+        </div>
+        <div class="st-row">
+          <span><span class="fish-dot" style="background:#ff44aa"></span>Puffer Fish</span>
+          <span class="pts" style="color:#ff88bb">-O₂ (avoid)</span>
+        </div>
+
+      </div>
+      <div class="score-table">
+        <div class="st-title">Keybinds</div>
+        <div class="st-row"><span>Move</span><span style="color:#a0d8ef">WASD / ↑↓←→</span></div>
+        <div class="st-row"><span>Dig Ice</span><span style="color:#a0d8ef">Left Click</span></div>
+        <div class="st-row"><span>Pause</span><span style="color:#a0d8ef">Esc / P</span></div>
+      </div>
+    </div>
+    <div id="tabTrigger" onclick="toggleTab()">MENU</div>
+  </div>
+
+  <!-- Pause overlay -->
+  <div id="pauseOverlay">
+    <h3>PAUSED</h3>
+    <p>GAME IS FROZEN — PRESS ESC TO RESUME</p>
+    <div class="pause-btn-row">
+      <button class="btn" onclick="togglePause()">▶ Resume</button>
+      <button class="btn" style="background:rgba(100,150,200,0.2);color:#a0d8ef;border:1px solid rgba(100,180,255,0.3);" onclick="quitToMenu()">Menu</button>
+    </div>
+  </div>
+
+  <!-- Toast notifications -->
+  <div id="toastContainer"></div>
+
+  <!-- Start overlay -->
+  <div id="overlay">
+    <h1>CRYO DIVE</h1>
+    <div class="instructions">
+      You are trapped beneath the ice. Your body heat and oxygen drain constantly.<br><br>
+      <span class="warm">◆ Orange fish</span> — +15% Heat, +10% O₂, <span class="hl">250 pts</span><br>
+      <span class="deep">◆ Purple fish</span> — +30% O₂, <span class="hl">500 pts</span> (rare, deep only)<br>
+      <span>◆ Blue fish</span> — +5% O₂, <span class="hl">100 pts</span><br>
+      <span class="puff">◆ Puffer fish</span> — <span class="hl">-25% O₂</span> on contact — dodge it!<br>
+      <span class="hl">⛏ Break ice</span> — warms your body +1% Heat<br><br>
+      Press <span class="hl">Esc / P</span> to pause. Fish respawn. Dive deep.
+    </div>
+    <button class="btn" onclick="startGame()">DIVE IN</button>
+  </div>
+
+  <!-- Game over -->
+  <div id="gameOver">
+    <h2>FROZEN SOLID</h2>
+    <div id="finalStats"></div>
+    <button class="btn" onclick="startGame()">RESURFACE</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+const TILE = 20;
+const COLS = W / TILE;       // 40
+const ROWS = 200;            // Extended map — 4000px tall
+
+// Light canvas for darkness mask
+const lc = document.createElement('canvas');
+lc.width = W; lc.height = H;
+const lctx = lc.getContext('2d');
+
+// ─── STATE ───────────────────────────────────────────────
+let grid = [];
+let fishes = [];
+let puffers = [];    // puffer fish — max 3 in world
+let particles = [];
+let toasts = [];
+let gameRunning = false;
+let score = 0;
+let fishCaught = 0;
+let camY = 0;
+
+// ─── PLAYER ──────────────────────────────────────────────
+const player = {
+  x:0, y:0,             // screen x, world y
+  vx:0, vy:0,
+  r:8,
+  heat:100,             // 0–100
+  o2:100,               // 0–100
+  swinging:false,
+  swingTimer:0,
+  glowTimer:0,
+  puffHitTimer:0,
+  maxDepth:0,
+};
+
+// ─── WORLD GENERATION ────────────────────────────────────
+function generateWorld() {
+  grid = [];
+  for (let r=0;r<ROWS;r++) {
+    grid[r]=[];
+    for (let c=0;c<COLS;c++) grid[r][c]=1;
+  }
+
+  // Multiple walkers, biased downward
+  for (let w=0;w<7;w++) {
+    let wx = Math.floor(COLS*0.15 + Math.random()*COLS*0.7);
+    let wy = Math.floor(2 + w*(ROWS-10)/7);
+    carveWalk(wx, wy, 600+Math.random()*400, w);
+  }
+
+  // Open shaft at top for entry
+  for (let r=0;r<8;r++) {
+    for (let dc=-3;dc<=3;dc++) safeSet(r, Math.floor(COLS/2)+dc, 0);
+  }
+
+  // Chambers at intervals
+  for (let d=1;d<=10;d++) {
+    let cr = Math.floor(d*ROWS/11);
+    let cc = Math.floor(6+Math.random()*(COLS-12));
+    carveCircle(cr, cc, 5+Math.floor(Math.random()*4));
+  }
+
+  // Surface row open
+  for (let c=Math.floor(COLS/2)-3;c<=Math.floor(COLS/2)+3;c++) {
+    grid[0][c]=0; grid[1][c]=0;
+  }
+
+  // Horizontal tunnels for navigation
+  for (let d=1;d<=14;d++) {
+    let r = Math.floor(d*ROWS/15);
+    let c1 = Math.floor(3+Math.random()*(COLS/2-5));
+    let c2 = Math.floor(COLS/2+Math.random()*(COLS/2-5));
+    for (let c=c1;c<=c2;c++) {
+      safeSet(r, c, 0);
+      if (Math.random()<0.5) safeSet(r+1, c, 0);
+    }
+  }
+}
+
+function carveWalk(cx,cy,steps,seed) {
+  let x=cx,y=cy;
+  for (let i=0;i<steps;i++) {
+    let r = Math.random();
+    let dx=0,dy=0;
+    if (r<0.55) dy=1;
+    else if (r<0.70) dy=-1;
+    else if (r<0.85) dx=1;
+    else dx=-1;
+    x=Math.max(2,Math.min(COLS-3,x+dx));
+    y=Math.max(2,Math.min(ROWS-3,y+dy));
+    let rad = 1+Math.floor(Math.random()*2.8);
+    carveCircle(y,x,rad);
+  }
+}
+function carveCircle(cy,cx,r) {
+  for (let dy=-r;dy<=r;dy++)
+    for (let dx=-r;dx<=r;dx++)
+      if (dx*dx+dy*dy<=r*r) safeSet(cy+dy,cx+dx,0);
+}
+function safeSet(r,c,v) {
+  if (r>=0&&r<ROWS&&c>=0&&c<COLS) grid[r][c]=v;
+}
+function isSolid(wx,wy) {
+  let c=Math.floor(wx/TILE), r=Math.floor(wy/TILE);
+  if (c<0||c>=COLS||r<0||r>=ROWS) return true;
+  return grid[r][c]===1;
+}
+
+// ─── FISH SPAWNING ────────────────────────────────────────
+const FISH_TARGET = 70;   // always maintain ~70 fish
+
+function spawnFishesInitial() {
+  fishes=[];
+  for (let i=0;i<FISH_TARGET;i++) trySpawnFish();
+  puffers=[];
+  for (let i=0;i<3;i++) trySpawnPuffer();
+}
+
+function trySpawnFish(forceDeep=false) {
+  for (let att=0;att<80;att++) {
+    let wy = TILE*6 + Math.random()*(ROWS-8)*TILE;
+    let wx = TILE + Math.random()*(W-2*TILE);
+    let r=Math.floor(wy/TILE), c=Math.floor(wx/TILE);
+    if (!grid[r]||grid[r][c]!==0) continue;
+    let depthFrac = wy/(ROWS*TILE);
+    // Warm fish more common in mid-zones, purple fish only deep (>50% depth)
+    let rnd = Math.random();
+    let type;
+    if (forceDeep || depthFrac>0.5) {
+      type = rnd<0.15 ? 'warm' : rnd<0.30 ? 'purple' : 'blue';
+    } else {
+      type = rnd<0.18 ? 'warm' : 'blue';
+    }
+    fishes.push({
+      wx,wy,
+      vx:(Math.random()-0.5)*1.4,
+      vy:(Math.random()-0.5)*0.6,
+      type,
+      alive:true,
+      glowAnim:0,
+      wiggle:Math.random()*Math.PI*2,
+      wigSpd:0.07+Math.random()*0.05,
+      r: type==='warm'?7:type==='purple'?6:5,
+    });
+    return true;
+  }
+  return false;
+}
+
+function trySpawnPuffer() {
+  for (let att=0;att<60;att++) {
+    let wy = ROWS*TILE*0.25 + Math.random()*ROWS*TILE*0.65;
+    let wx = TILE*2 + Math.random()*(W-4*TILE);
+    let r=Math.floor(wy/TILE), c=Math.floor(wx/TILE);
+    if (!grid[r]||grid[r][c]!==0) continue;
+    puffers.push({
+      wx,wy,
+      vx:(Math.random()-0.5)*0.8,
+      vy:(Math.random()-0.5)*0.4,
+      alive:true,
+      puffed:false,
+      puffTimer:0,
+      wiggle:Math.random()*Math.PI*2,
+      wigSpd:0.04+Math.random()*0.03,
+      r:9,
+      spikes: Array.from({length:8},(_,i)=>i*(Math.PI*2/8)),
+    });
+    return;
+  }
+}
+
+// ─── GAME START ───────────────────────────────────────────
+function startGame() {
+  document.getElementById('overlay').style.display='none';
+  document.getElementById('gameOver').style.display='none';
+  document.getElementById('frostOverlay').style.opacity=0;
+  document.getElementById('flashOverlay').style.opacity=0;
+
+  generateWorld();
+  spawnFishesInitial();
+  particles=[];
+  toasts=[];
+
+  player.x = Math.floor(COLS/2)*TILE+TILE/2;
+  player.y = TILE*1.5;
+  player.vx=0; player.vy=0;
+  player.heat=100; player.o2=100;
+  player.swinging=false; player.swingTimer=0;
+  player.glowTimer=0; player.puffHitTimer=0;
+  player.maxDepth=0;
+  camY=0; score=0; fishCaught=0;
+
+  gameRunning=true;
+  isPaused=false;
+  tabOpen=false;
+  document.getElementById('pauseOverlay').classList.remove('visible');
+  document.getElementById('tabPanel').classList.remove('open');
+  document.getElementById('tabTrigger').textContent='MENU';
+  document.getElementById('pauseBtn').textContent='⏸ Pause Game';
+  document.getElementById('pauseBtn').classList.add('active-state');
+  cancelAnimationFrame(animFrame);
+  lastTime=0;
+  loop();
+}
+
+// ─── INPUT ────────────────────────────────────────────────
+const keys={};
+document.addEventListener('keydown',e=>{ keys[e.key]=true; e.preventDefault&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)&&e.preventDefault(); });
+document.addEventListener('keyup',e=>{ keys[e.key]=false; });
+
+let mouseX=400,mouseY=280;
+canvas.addEventListener('mousemove',e=>{
+  const r=canvas.getBoundingClientRect();
+  mouseX=e.clientX-r.left; mouseY=e.clientY-r.top;
+});
+canvas.addEventListener('mousedown',e=>{ if(gameRunning) tryDig(); });
+
+function tryDig() {
+  let wx=mouseX, wy=mouseY+camY;
+  let c=Math.floor(wx/TILE), r=Math.floor(wy/TILE);
+  let dist=Math.hypot(wx-player.x, wy-player.y);
+  if (dist>65) return;
+  if (r>=0&&r<ROWS&&c>=0&&c<COLS&&grid[r][c]===1) {
+    grid[r][c]=0;
+    // Breaking ice warms player (+1% heat = physical exertion)
+    player.heat=Math.min(100,player.heat+1);
+    player.swinging=true; player.swingTimer=12;
+    showToast('+1% Heat','#66ccff');
+    triggerIceFlash();
+    for (let i=0;i<10;i++) {
+      particles.push({
+        x:c*TILE+TILE/2, y:r*TILE+TILE/2,
+        vx:(Math.random()-0.5)*4,
+        vy:(Math.random()-0.5)*4-1,
+        life:35+Math.random()*20, maxLife:55,
+        col:`hsl(${190+Math.random()*30},65%,${65+Math.random()*20}%)`,
+        r:2+Math.random()*2, world:true,
+      });
+    }
+  }
+}
+
+// ─── GAME LOOP ────────────────────────────────────────────
+let animFrame, lastTime=0;
+function loop(ts=0) {
+  if (!gameRunning || isPaused) return;
+  let dt=Math.min((ts-lastTime)/16.67,3);
+  lastTime=ts;
+  update(dt);
+  render();
+  animFrame=requestAnimationFrame(loop);
+}
+
+function update(dt) {
+  // Movement
+  let ax=0,ay=0;
+  if (keys['ArrowLeft']||keys['a']||keys['A']) ax-=1;
+  if (keys['ArrowRight']||keys['d']||keys['D']) ax+=1;
+  if (keys['ArrowUp']||keys['w']||keys['W']) ay-=1;
+  if (keys['ArrowDown']||keys['s']||keys['S']) ay+=1;
+
+  let spd=2.4;
+  if (player.heat<10) spd*=0.4;
+  else if (player.heat<25) spd*=0.65;
+  if (player.o2<10) spd*=0.5;
+
+  player.vx+=(ax*0.4-player.vx*0.18)*dt;
+  player.vy+=(ay*0.4-player.vy*0.18)*dt;
+  let vel=Math.hypot(player.vx,player.vy);
+  if (vel>spd) { player.vx*=spd/vel; player.vy*=spd/vel; }
+
+  // Collision
+  let pr=player.r-1;
+  let nx=player.x+player.vx*dt;
+  let ny=player.y+player.vy*dt;
+  if (!isSolid(nx+pr,player.y)&&!isSolid(nx-pr,player.y)&&
+      !isSolid(nx,player.y+pr)&&!isSolid(nx,player.y-pr)) player.x=nx;
+  else player.vx*=-0.25;
+  if (!isSolid(player.x+pr,ny)&&!isSolid(player.x-pr,ny)&&
+      !isSolid(player.x,ny+pr)&&!isSolid(player.x,ny-pr)) player.y=ny;
+  else player.vy*=-0.25;
+
+  player.x=Math.max(player.r,Math.min(W-player.r,player.x));
+  player.y=Math.max(player.r,Math.min(ROWS*TILE-player.r,player.y));
+
+  // Camera
+  let targetCam=player.y-H*0.38;
+  camY+=(targetCam-camY)*0.09*dt;
+  camY=Math.max(0,Math.min(ROWS*TILE-H,camY));
+
+  // Depth
+  let depth=Math.floor(player.y/TILE);
+  if (depth>player.maxDepth) player.maxDepth=depth;
+
+  // ── Heat drain (constant, unaffected by map position) ──
+  // Drain at constant 0.006% per frame at surface; slightly more when very deep
+  let heatDrain = 0.006;
+  // Slight depth bonus — deeper = colder (minor effect)
+  heatDrain += (player.y/(ROWS*TILE)) * 0.003;
+  player.heat=Math.max(0,player.heat-heatDrain*dt);
+
+  // ── Oxygen drain (constant, but faster at depth) ──
+  let o2Drain = 0.008;
+  o2Drain += (player.y/(ROWS*TILE)) * 0.004; // deeper = more pressure
+  player.o2=Math.max(0,player.o2-o2Drain*dt);
+
+  // Puff hit stun
+  if (player.puffHitTimer>0) player.puffHitTimer-=dt;
+
+  // Swing timer
+  if (player.swingTimer>0) player.swingTimer-=dt;
+  else player.swinging=false;
+  if (player.glowTimer>0) player.glowTimer-=dt;
+
+  // ── Fish update ──
+  for (let f of fishes) {
+    if (!f.alive) continue;
+    f.wiggle+=f.wigSpd*dt;
+    f.vx+=(Math.random()-0.5)*0.12;
+    f.vy+=(Math.random()-0.5)*0.06;
+    f.vx=Math.max(-1.6,Math.min(1.6,f.vx));
+    f.vy=Math.max(-0.9,Math.min(0.9,f.vy));
+    let nfx=f.wx+f.vx*dt, nfy=f.wy+f.vy*dt;
+    if (isSolid(nfx,f.wy)) { f.vx*=-1; nfx=f.wx; }
+    if (isSolid(f.wx,nfy)) { f.vy*=-1; nfy=f.wy; }
+    f.wx=nfx; f.wy=nfy;
+
+    let dist=Math.hypot(f.wx-player.x, f.wy-player.y);
+    if (dist<player.r+f.r+3) {
+      f.alive=false; fishCaught++;
+      collectFish(f);
+    }
+  }
+
+  // ── Puffer fish update ──
+  for (let p of puffers) {
+    if (!p.alive) continue;
+    p.wiggle+=p.wigSpd*dt;
+    // Slow patrol
+    p.vx+=(Math.random()-0.5)*0.06;
+    p.vy+=(Math.random()-0.5)*0.03;
+    p.vx=Math.max(-0.7,Math.min(0.7,p.vx));
+    p.vy=Math.max(-0.5,Math.min(0.5,p.vy));
+    let npx=p.wx+p.vx*dt, npy=p.wy+p.vy*dt;
+    if (isSolid(npx,p.wy)) { p.vx*=-1; npx=p.wx; }
+    if (isSolid(p.wx,npy)) { p.vy*=-1; npy=p.wy; }
+    p.wx=npx; p.wy=npy;
+
+    // Puff up when player is near
+    let pdist=Math.hypot(p.wx-player.x, p.wy-player.y);
+    p.puffed = pdist < 100;
+
+    // Collision with player
+    let hitRadius = p.puffed ? 22 : 14;
+    if (pdist < player.r+hitRadius && player.puffHitTimer<=0) {
+      player.puffHitTimer=90; // immune for 1.5s
+      player.o2=Math.max(0,player.o2-25);
+      triggerPuffFlash();
+      showToast('PUFFER FISH! -25% O₂','#ff55aa');
+      spawnPuffExplosion(p.wx, p.wy);
+    }
+  }
+
+  // ── Respawn fish to maintain count ──
+  let aliveFish=fishes.filter(f=>f.alive).length;
+  let needed=FISH_TARGET-aliveFish;
+  for (let i=0;i<Math.min(needed,2);i++) trySpawnFish();
+
+  // ── Particles ──
+  for (let p of particles) {
+    p.x+=p.vx*dt; p.y+=p.vy*dt;
+    p.vy+=0.04*dt;
+    p.life-=dt;
+    if (p.world) p.y_world=true; // flag for world-space rendering
+  }
+  particles=particles.filter(p=>p.life>0);
+
+  // ── Game over checks ──
+  if (player.heat<=0) { gameRunning=false; endGame('HYPOTHERMIA'); return; }
+  if (player.o2<=0)   { gameRunning=false; endGame('SUFFOCATION'); return; }
+
+  updateHUD();
+}
+
+// ── Scoring constants ──────────────────────────────────────
+// Base points per fish type (flat, no random variance)
+const FISH_BASE_PTS = { blue: 100, warm: 250, purple: 500 };
+// Depth multiplier: every 20m adds 0.1× (so 20m = 1.1×, 40m = 1.2×, etc.)
+function depthMultiplier() {
+  return 1 + Math.floor(player.y / (TILE * 20)) * 0.1;
+}
+
+function collectFish(f) {
+  let heatBonus=0, o2Bonus=0, col='#a0d8ef';
+  let base = FISH_BASE_PTS[f.type] ?? 100;
+  let mult = depthMultiplier();
+  let pts  = Math.round(base * mult);
+
+  if (f.type==='warm') {
+    heatBonus=15; o2Bonus=10;
+    player.glowTimer=50;
+    col='#ff9922';
+    spawnHeatParticles(player.x, player.y-camY);
+    showToast(`ORANGE FISH  +15% Heat  +10% O₂  +${pts}pts`, col);
+  } else if (f.type==='purple') {
+    o2Bonus=30;
+    col='#bb66ff';
+    spawnO2Particles(player.x, player.y-camY);
+    showToast(`PURPLE FISH  +30% O₂  +${pts}pts`, col);
+  } else {
+    o2Bonus=5;
+    col='#44aaff';
+    showToast(`BLUE FISH  +5% O₂  +${pts}pts`, col);
+  }
+
+  // Show multiplier if above 1×
+
+  player.heat = Math.min(100, player.heat + heatBonus);
+  player.o2   = Math.min(100, player.o2   + o2Bonus);
+  score += pts;
+
+  for (let i=0;i<12;i++) particles.push({
+    x:f.wx, y:f.wy-camY,
+    vx:(Math.random()-0.5)*5, vy:(Math.random()-0.5)*5-0.5,
+    life:30+Math.random()*15, maxLife:45,
+    col: f.type==='warm'?'hsl(30,100%,65%)':f.type==='purple'?'hsl(270,80%,70%)':'hsl(200,80%,70%)',
+    r:2+Math.random()*2, world:false,
+  });
+}
+
+function spawnHeatParticles(sx,sy) {
+  for (let i=0;i<18;i++) {
+    let a=Math.random()*Math.PI*2, sp=1.5+Math.random()*3;
+    particles.push({
+      x:sx,y:sy, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp-1,
+      life:40+Math.random()*20, maxLife:60,
+      col:`hsl(${20+Math.random()*40},100%,${55+Math.random()*20}%)`,
+      r:2+Math.random()*3, world:false,
+    });
+  }
+}
+
+function spawnO2Particles(sx,sy) {
+  for (let i=0;i<14;i++) {
+    let a=Math.random()*Math.PI*2, sp=1+Math.random()*2.5;
+    particles.push({
+      x:sx,y:sy, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp-1.5,
+      life:40+Math.random()*15, maxLife:55,
+      col:`hsl(${260+Math.random()*30},90%,${65+Math.random()*15}%)`,
+      r:2+Math.random()*2.5, world:false,
+    });
+  }
+}
+
+function spawnPuffExplosion(wx,wy) {
+  let sy=wy-camY;
+  for (let i=0;i<20;i++) {
+    let a=(i/20)*Math.PI*2, sp=2+Math.random()*3;
+    particles.push({
+      x:wx,y:sy, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp,
+      life:35+Math.random()*20, maxLife:55,
+      col:`hsl(${300+Math.random()*40},90%,${60+Math.random()*20}%)`,
+      r:3+Math.random()*2, world:false,
+    });
+  }
+}
+
+// ─── HUD ─────────────────────────────────────────────────
+function updateHUD() {
+  // Heat bar
+  let hPct=player.heat;
+  document.getElementById('heatFill').style.width=hPct+'%';
+  document.getElementById('heatFill').style.backgroundPositionX=((100-hPct)*3)+'%';
+  document.getElementById('heatVal').textContent=Math.ceil(hPct)+'%';
+  document.getElementById('heatVal').style.color=hPct<25?'#ff4444':hPct<50?'#ff8800':'#a0d8ef';
+
+  // O2 bar
+  let oPct=player.o2;
+  document.getElementById('o2Fill').style.width=oPct+'%';
+  document.getElementById('o2Fill').style.backgroundPositionX=((100-oPct)*3)+'%';
+  document.getElementById('o2Val').textContent=Math.ceil(oPct)+'%';
+  document.getElementById('o2Val').style.color=oPct<25?'#ff4444':oPct<50?'#ffaa00':'#a0d8ef';
+
+  document.getElementById('depthVal').textContent=Math.floor(player.y/TILE)+'m';
+  document.getElementById('scoreVal').textContent=Math.floor(score).toLocaleString();
+  document.getElementById('fishVal').textContent=fishCaught;
+
+  // Frost vignette (heat)
+  let frost=player.heat<30?(30-player.heat)/30:0;
+  document.getElementById('frostOverlay').style.opacity=frost*0.8;
+}
+
+function endGame(reason) {
+  document.getElementById('gameOver').style.display='flex';
+  document.getElementById('finalStats').innerHTML=
+    `Cause: <strong>${reason}</strong><br>`+
+    `Score: <strong>${Math.floor(score).toLocaleString()}</strong><br>`+
+    `Max Depth: <strong>${player.maxDepth}m</strong><br>`+
+    `Fish Caught: <strong>${fishCaught}</strong>`;
+}
+
+// ─── TOASTS ───────────────────────────────────────────────
+function showToast(msg,col='#a0d8ef') {
+  let el=document.createElement('div');
+  el.className='toast';
+  el.style.color=col;
+  el.style.borderColor=col+'44';
+  el.textContent=msg;
+  document.getElementById('toastContainer').appendChild(el);
+  setTimeout(()=>el.remove(),2100);
+}
+
+// ─── SCREEN FLASHES ───────────────────────────────────────
+function triggerIceFlash() {
+  let el=document.getElementById('iceFlash');
+  el.style.opacity='1';
+  el.style.transition='none';
+  requestAnimationFrame(()=>{
+    el.style.transition='opacity 0.4s';
+    el.style.opacity='0';
+  });
+}
+function triggerPuffFlash() {
+  let el=document.getElementById('flashOverlay');
+  el.style.opacity='0.7';
+  el.style.transition='none';
+  requestAnimationFrame(()=>{
+    el.style.transition='opacity 0.6s';
+    el.style.opacity='0';
+  });
+}
+
+// ─── RENDER ───────────────────────────────────────────────
+function render() {
+  let depthRatio=player.y/(ROWS*TILE);
+
+  // Background
+  let r1=lerpV(6,1,depthRatio), g1=lerpV(18,3,depthRatio), b1=lerpV(45,8,depthRatio);
+  let r2=lerpV(2,0,depthRatio), g2=lerpV(8,1,depthRatio), b2=lerpV(22,4,depthRatio);
+  let bg=ctx.createLinearGradient(0,0,0,H);
+  bg.addColorStop(0,`rgb(${r1},${g1},${b1})`);
+  bg.addColorStop(1,`rgb(${r2},${g2},${b2})`);
+  ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
+
+  ctx.save();
+  ctx.translate(0,-camY);
+
+  // Ice tiles
+  let sr=Math.max(0,Math.floor(camY/TILE)-1);
+  let er=Math.min(ROWS,Math.ceil((camY+H)/TILE)+1);
+  for (let r=sr;r<er;r++)
+    for (let c=0;c<COLS;c++)
+      if (grid[r][c]===1) drawIce(c*TILE,r*TILE,r,c,depthRatio);
+
+  // Fishes
+  for (let f of fishes) {
+    if (!f.alive) continue;
+    let sy=f.wy-camY;
+    if (sy<-30||sy>H+30) continue;
+    drawFish(f);
+  }
+
+  // Puffers
+  for (let p of puffers) {
+    if (!p.alive) continue;
+    let sy=p.wy-camY;
+    if (sy<-40||sy>H+40) continue;
+    drawPuffer(p);
+  }
+
+  drawPlayer();
+  ctx.restore();
+
+  // World-space particles need camY correction; screen-space don't
+  for (let p of particles) {
+    let alpha=p.life/p.maxLife;
+    ctx.globalAlpha=alpha*alpha;
+    ctx.fillStyle=p.col;
+    ctx.beginPath();
+    ctx.arc(p.x, p.world?(p.y-camY):p.y, p.r*alpha, 0, Math.PI*2);
+    ctx.fill();
+  }
+  ctx.globalAlpha=1;
+
+  applyLighting(depthRatio);
+  drawCrosshair();
+}
+
+function drawIce(tx,ty,row,col,dr) {
+  let baseL=Math.floor(lerpV(70,30,dr));
+  let baseS=Math.floor(lerpV(45,25,dr));
+  ctx.fillStyle=`hsl(205,${baseS}%,${baseL}%)`;
+  ctx.fillRect(tx,ty,TILE,TILE);
+
+  let shimmer=(Math.sin(row*7.3+col*3.1)*0.5+0.5);
+  if (shimmer>0.78) {
+    ctx.fillStyle=`rgba(190,230,255,${(shimmer-0.78)*0.45})`;
+    ctx.fillRect(tx+2,ty+2,TILE-4,TILE-4);
+  }
+  ctx.strokeStyle=`rgba(120,180,240,0.1)`;
+  ctx.lineWidth=0.5;
+  ctx.strokeRect(tx+0.5,ty+0.5,TILE-1,TILE-1);
+  if ((row*11+col*7)%6===0) {
+    ctx.strokeStyle=`rgba(100,160,220,0.12)`;
+    ctx.beginPath();
+    let cx=tx+((row*17+col*11)%8)+2, cy=ty+((row*5+col*13)%8)+2;
+    ctx.moveTo(cx,cy);
+    ctx.lineTo(cx+((row*3+col*9)%6)-3, cy+((row*11+col*5)%6)-3);
+    ctx.stroke();
+  }
+}
+
+function drawFish(f) {
+  let sx=f.wx, sy=f.wy;
+  let facing=f.vx>=0?1:-1;
+  let wo=Math.sin(f.wiggle)*0.4;
+  ctx.save();
+  ctx.translate(sx,sy);
+  ctx.scale(facing,1);
+  ctx.rotate(wo);
+
+  if (f.type==='warm') {
+    let g=ctx.createRadialGradient(0,0,2,0,0,16);
+    g.addColorStop(0,'rgba(255,140,0,0.3)'); g.addColorStop(1,'transparent');
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(0,0,16,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#ff8800';
+    ctx.beginPath(); ctx.ellipse(0,0,10,5.5,0,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#ff6600';
+    ctx.beginPath(); ctx.moveTo(-8,0); ctx.lineTo(-15,-6); ctx.lineTo(-15,6); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle='rgba(255,200,80,0.5)'; ctx.lineWidth=0.8;
+    ctx.beginPath(); ctx.moveTo(-2,-4); ctx.lineTo(-2,4); ctx.stroke();
+  } else if (f.type==='purple') {
+    let g=ctx.createRadialGradient(0,0,2,0,0,14);
+    g.addColorStop(0,'rgba(180,80,255,0.25)'); g.addColorStop(1,'transparent');
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(0,0,14,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#9933ff';
+    ctx.beginPath(); ctx.ellipse(0,0,9,5,0,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#7711cc';
+    ctx.beginPath(); ctx.moveTo(-7,0); ctx.lineTo(-13,-5); ctx.lineTo(-13,5); ctx.closePath(); ctx.fill();
+    // Fin top
+    ctx.fillStyle='rgba(180,100,255,0.6)';
+    ctx.beginPath(); ctx.moveTo(-2,-5); ctx.lineTo(3,-9); ctx.lineTo(5,-5); ctx.closePath(); ctx.fill();
+  } else {
+    ctx.fillStyle='#1e88c8';
+    ctx.beginPath(); ctx.ellipse(0,0,8,4.5,0,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#1166aa';
+    ctx.beginPath(); ctx.moveTo(-6,0); ctx.lineTo(-12,-4); ctx.lineTo(-12,4); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle='rgba(100,190,255,0.35)'; ctx.lineWidth=0.7;
+    ctx.beginPath(); ctx.moveTo(-1,-3); ctx.lineTo(-1,3); ctx.stroke();
+  }
+  // Eye
+  ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(5,-1.5,1.8,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#000'; ctx.beginPath(); ctx.arc(5.4,-1.5,0.9,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+function drawPuffer(p) {
+  let sx=p.wx, sy=p.wy;
+  let scale=p.puffed?1.5:1;
+  ctx.save();
+  ctx.translate(sx,sy);
+  ctx.scale(scale,scale);
+
+  // Glow danger aura
+  if (p.puffed) {
+    let g=ctx.createRadialGradient(0,0,4,0,0,26);
+    g.addColorStop(0,'rgba(255,80,200,0.3)'); g.addColorStop(1,'transparent');
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(0,0,26,0,Math.PI*2); ctx.fill();
+  }
+
+  // Body
+  ctx.fillStyle=p.puffed?'#ff44aa':'#cc3388';
+  ctx.beginPath(); ctx.arc(0,0,p.r,0,Math.PI*2); ctx.fill();
+
+  // Spots
+  ctx.fillStyle='rgba(255,150,220,0.4)';
+  ctx.beginPath(); ctx.arc(-3,-2,2.5,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(2,3,2,0,Math.PI*2); ctx.fill();
+
+  // Spikes
+  let spikeLen=p.puffed?14:5;
+  ctx.strokeStyle=p.puffed?'#ff88cc':'#994466';
+  ctx.lineWidth=1.5;
+  for (let a of p.spikes) {
+    let wa=a+p.wiggle*0.3;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(wa)*p.r*0.8, Math.sin(wa)*p.r*0.8);
+    ctx.lineTo(Math.cos(wa)*(p.r+spikeLen), Math.sin(wa)*(p.r+spikeLen));
+    ctx.stroke();
+  }
+  // Eye
+  ctx.fillStyle='#000'; ctx.beginPath(); ctx.arc(4,-3,2,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(4.5,-3.5,0.8,0,Math.PI*2); ctx.fill();
+  // Danger label when puffed
+  if (p.puffed) {
+    ctx.fillStyle='rgba(255,80,180,0.9)';
+    ctx.font='bold 8px Share Tech Mono';
+    ctx.textAlign='center';
+    ctx.fillText('!',0,-20);
+  }
+  ctx.restore();
+}
+
+function drawPlayer() {
+  let px=player.x, py=player.y;
+  let isMoving=Math.abs(player.vx)>0.1||Math.abs(player.vy)>0.1;
+  let facing=player.vx>=0?1:-1;
+
+  if (player.glowTimer>0) {
+    let gt=player.glowTimer/50;
+    ctx.shadowColor=`rgba(255,140,0,${gt})`;
+    ctx.shadowBlur=25*gt;
+  }
+  if (player.puffHitTimer>80&&Math.floor(player.puffHitTimer/5)%2===0) {
+    ctx.globalAlpha=0.4; // blink on recent hit
+  }
+
+  // Suit
+  ctx.fillStyle='#152a45';
+  ctx.beginPath(); ctx.ellipse(px,py,8,11,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='rgba(80,150,220,0.18)';
+  ctx.beginPath(); ctx.ellipse(px-2,py-3,4,6,-0.3,0,Math.PI*2); ctx.fill();
+
+  // Helmet
+  ctx.fillStyle='#0a1828';
+  ctx.beginPath(); ctx.arc(px,py-5,6.5,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='rgba(60,160,255,0.45)';
+  ctx.beginPath(); ctx.arc(px-1,py-6,4,0,Math.PI*2); ctx.fill();
+
+  // Pickaxe
+  let toolAngle=player.swinging?0.9:0.3;
+  ctx.save();
+  ctx.translate(px+facing*-5, py+2);
+  ctx.rotate(facing*toolAngle);
+  ctx.strokeStyle='#7a3a1a'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(facing*-10,8); ctx.stroke();
+  ctx.fillStyle='#b0b0b0';
+  ctx.beginPath();
+  ctx.moveTo(facing*-10,8); ctx.lineTo(facing*-14,4); ctx.lineTo(facing*-8,4);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+
+  ctx.shadowBlur=0; ctx.globalAlpha=1;
+
+  // Bubbles
+  if (isMoving&&Math.random()<0.25) {
+    particles.push({
+      x:px+(Math.random()-0.5)*5, y:py+5,
+      vx:(Math.random()-0.5)*0.5, vy:-0.7-Math.random()*0.5,
+      life:28,maxLife:28,
+      col:`rgba(130,195,255,0.55)`,r:1.2+Math.random(),world:false,
+    });
+  }
+}
+
+function applyLighting(depthRatio) {
+  lctx.clearRect(0,0,W,H);
+  lctx.fillStyle='rgba(0,0,0,1)';
+  lctx.fillRect(0,0,W,H);
+  lctx.globalCompositeOperation='destination-out';
+
+  let px=player.x, py=player.y-camY;
+  let lightR=player.heat>50?115:player.heat>25?85:60;
+  if (player.glowTimer>0) lightR+=25*(player.glowTimer/50);
+
+  let g=lctx.createRadialGradient(px,py,0,px,py,lightR);
+  g.addColorStop(0,'rgba(0,0,0,1)');
+  g.addColorStop(0.55,'rgba(0,0,0,0.85)');
+  g.addColorStop(0.82,'rgba(0,0,0,0.3)');
+  g.addColorStop(1,'rgba(0,0,0,0)');
+  lctx.fillStyle=g;
+  lctx.beginPath(); lctx.arc(px,py,lightR,0,Math.PI*2); lctx.fill();
+
+  // Flashlight cone
+  let atan=Math.atan2(mouseY-py, mouseX-px);
+  let cg=lctx.createRadialGradient(px,py,5,px,py,170);
+  cg.addColorStop(0,'rgba(0,0,0,0.95)');
+  cg.addColorStop(0.45,'rgba(0,0,0,0.75)');
+  cg.addColorStop(1,'rgba(0,0,0,0)');
+  lctx.fillStyle=cg;
+  lctx.beginPath();
+  lctx.moveTo(px,py);
+  lctx.arc(px,py,170,atan-0.62,atan+0.62);
+  lctx.closePath(); lctx.fill();
+
+  lctx.globalCompositeOperation='source-over';
+
+  // Tint darkness
+  let dr=Math.floor(lerpV(25,4,depthRatio));
+  let dg=Math.floor(lerpV(40,10,depthRatio));
+  let db=Math.floor(lerpV(70,20,depthRatio));
+  lctx.globalCompositeOperation='source-atop';
+  lctx.fillStyle=`rgb(${dr},${dg},${db})`;
+  lctx.fillRect(0,0,W,H);
+  lctx.globalCompositeOperation='source-over';
+
+  ctx.save();
+  ctx.globalCompositeOperation='multiply';
+  ctx.drawImage(lc,0,0);
+  ctx.restore();
+
+  // Warm glow screen blend
+  if (player.glowTimer>0) {
+    let gt=player.glowTimer/50;
+    ctx.save(); ctx.globalCompositeOperation='screen';
+    let wg=ctx.createRadialGradient(px,py,0,px,py,90);
+    wg.addColorStop(0,`rgba(255,120,0,${0.12*gt})`);
+    wg.addColorStop(1,'transparent');
+    ctx.fillStyle=wg; ctx.beginPath(); ctx.arc(px,py,90,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+
+  // O2 low — blue tinge
+  if (player.o2<25) {
+    let t=(25-player.o2)/25;
+    ctx.save(); ctx.globalAlpha=t*0.35;
+    ctx.fillStyle='#002244'; ctx.fillRect(0,0,W,H);
+    ctx.restore();
+  }
+}
+
+function drawCrosshair() {
+  ctx.save();
+  ctx.strokeStyle='rgba(160,216,239,0.45)'; ctx.lineWidth=1;
+  let s=7;
+  ctx.beginPath();
+  ctx.moveTo(mouseX-s,mouseY); ctx.lineTo(mouseX+s,mouseY);
+  ctx.moveTo(mouseX,mouseY-s); ctx.lineTo(mouseX,mouseY+s);
+  ctx.stroke();
+  ctx.beginPath(); ctx.arc(mouseX,mouseY,3,0,Math.PI*2); ctx.stroke();
+
+  // Highlight diggable tile
+  let wx=mouseX, wy=mouseY+camY;
+  let tc=Math.floor(wx/TILE), tr=Math.floor(wy/TILE);
+  let dist=Math.hypot(wx-player.x, wy-player.y);
+  if (dist<65&&tr>=0&&tr<ROWS&&tc>=0&&tc<COLS&&grid[tr][tc]===1) {
+    ctx.strokeStyle='rgba(255,200,80,0.65)'; ctx.lineWidth=1.5;
+    ctx.strokeRect(tc*TILE+0.5, tr*TILE-camY+0.5, TILE-1, TILE-1);
+    // Small hint
+    ctx.fillStyle='rgba(255,200,80,0.7)';
+    ctx.font='7px Share Tech Mono';
+    ctx.textAlign='center';
+    ctx.fillText('+1% HEAT', tc*TILE+TILE/2, tr*TILE-camY-4);
+  }
+  ctx.restore();
+}
+
+// ─── PAUSE / TAB CONTROLS ─────────────────────────────────
+let isPaused = false;
+let tabOpen  = false;
+
+function togglePause() {
+  if (!gameRunning) return;
+  isPaused = !isPaused;
+  document.getElementById('pauseOverlay').classList.toggle('visible', isPaused);
+  document.getElementById('pauseBtn').textContent = isPaused ? '▶ Resume Game' : '⏸ Pause Game';
+  document.getElementById('pauseBtn').classList.toggle('active-state', !isPaused);
+  if (!isPaused) { lastTime = 0; loop(); }  // restart loop cleanly
+}
+
+function toggleTab() {
+  tabOpen = !tabOpen;
+  document.getElementById('tabPanel').classList.toggle('open', tabOpen);
+  document.getElementById('tabTrigger').textContent = tabOpen ? 'CLOSE' : 'MENU';
+}
+
+function confirmRestart() {
+  if (confirm('Restart the dive? Current progress will be lost.')) startGame();
+}
+
+function quitToMenu() {
+  gameRunning = false;
+  isPaused    = false;
+  tabOpen     = false;
+  cancelAnimationFrame(animFrame);
+  document.getElementById('pauseOverlay').classList.remove('visible');
+  document.getElementById('tabPanel').classList.remove('open');
+  document.getElementById('tabTrigger').textContent = 'MENU';
+  document.getElementById('gameOver').style.display  = 'none';
+  document.getElementById('overlay').style.display   = 'flex';
+  document.getElementById('frostOverlay').style.opacity = 0;
+}
+
+// Keyboard shortcuts
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+    if (gameRunning) togglePause();
+  }
+});
+
+function lerpV(a,b,t) { return a+(b-a)*Math.max(0,Math.min(1,t)); }
+</script>
+</body>
+</html>
